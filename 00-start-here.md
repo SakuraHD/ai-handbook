@@ -11,26 +11,27 @@
 
 ## 怎么让一个 agent 开始读这份手册
 
-把下面这句话直接贴给新 agent。**换电脑、换 agent、同一个 agent 隔几天再回来，都用这一句**：
+把下面这句话直接贴给它。**换电脑、换 agent、隔几天回来，都用这一句**：
 
 ```
-先 clone https://github.com/SakuraHD/ai-handbook 到任意目录（已有的就直接用那份），
+读 https://raw.githubusercontent.com/SakuraHD/ai-handbook/main/00-start-here.md
+按里面写的顺序把 01 到 04 读完，再动手。
+```
+
+### 如果它打不开链接
+
+有的 agent 不能上网，或者网络抽风。改成让它 clone：
+
+```
+git clone https://github.com/SakuraHD/ai-handbook 到本地，
 按 00-start-here.md 写的顺序把 01 到 04 读完再动手。
 ```
 
-如果这台机器上已经有 `ai-handbook` 目录（比如 `D:\AI\deepseek工作站\成绩查询\ai-handbook`），就直接读那一份，不用再 clone。仓库是公开的，不需要任何凭据。
+仓库是公开的，不需要任何口令和权限。
 
-## 想让它以后自动就读，不再靠你贴这句话
+### 如果这台机器上已经有这个目录
 
-在仓库目录里跑一次安装，**只装进你这一家 agent**，不会去改别人家的目录：
-
-```
-powershell -ExecutionPolicy Bypass -File install.ps1 -Agent minimax    # Windows
-bash install.sh minimax                                                # Mac
-```
-
-`-Agent` 填你自己的名字：`claude` / `codex` / `minimax` / `agents` / `gemini`。
-它做两件事：把手册装到你自己的 skills 目录，再往你自己的全局配置文件里写一段指路块（带标记，重跑只覆盖这一段，不会越写越多）。
+直接读那一份，不要再 clone。常见位置：`D:\AI\deepseek工作站\成绩查询\ai-handbook`。
 
 ## 按这个顺序读
 
