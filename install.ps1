@@ -1,65 +1,66 @@
 ﻿#requires -version 5.1
-# 安装 YG 交接手册：skill 包 + 全局规则块
-# 用法：powershell -ExecutionPolicy Bypass -File install.ps1
+# 安装 YG 交接手册：只装当前这一个 agent，不动其他 agent 的目录
+# 用法：powershell -ExecutionPolicy Bypass -File install.ps1 -Agent minimax
+#   -Agent 可选：claude / codex / minimax / agents / gemini / auto（auto 靠环境变量探测）
+param(
+  [ValidateSet('auto','claude','codex','minimax','agents','gemini')]
+  [string]$Agent = 'auto'
+)
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
-$Base = $env:USERPROFILE
-if (-not $Base) { $Base = $env:HOME }
+$Base = if ($env:USERPROFILE) { $env:USERPROFILE } else { $env:HOME }
 
-$rulePath = Join-Path $src 'RULES.md'
-$block = [System.IO.File]::ReadAllText($rulePath, [System.Text.Encoding]::UTF8)
-$block = $block.TrimEnd()
+$map = @{
+  claude  = @{ Skill = '.claude\skills\yg-handbook';  Rule = '.claude\CLAUDE.md';  Dir = '~/.claude/skills/yg-handbook' }
+  codex   = @{ Skill = '.codex\skills\yg-handbook';   Rule = '.codex\AGENTS.md';   Dir = '~/.codex/skills/yg-handbook' }
+  minimax = @{ Skill = '.minimax\skills\yg-handbook'; Rule = '.minimax\AGENTS.md'; Dir = '~/.minimax/skills/yg-handbook' }
+  agents  = @{ Skill = '.agents\skills\yg-handbook';  Rule = '.agents\AGENTS.md';  Dir = '~/.agents/skills/yg-handbook' }
+  gemini  = @{ Skill = '.gemini\skills\yg-handbook';  Rule = '.gemini\GEMINI.md';  Dir = '~/.gemini/skills/yg-handbook' }
+}
+
+if ($Agent -eq 'auto') {
+  if ($env:CLAUDECODE -or $env:CLAUDE_CODE_ENTRYPOINT -or $env:CLAUDE_SESSION_ID) { $Agent = 'claude' }
+  elseif ($env:CODEX_HOME -or $env:CODEX_SANDBOX) { $Agent = 'codex' }
+  elseif ($env:MINIMAX_HOME -or $env:MINIMAX_CODE -or $env:MINIMAX_API_KEY) { $Agent = 'minimax' }
+  elseif ($env:DSH_SESSION_ID -or $env:DSH_HOME) { $Agent = 'agents' }
+}
+if ($Agent -eq 'auto') {
+  Write-Host '判断不出你用的是哪个 agent，请明确指定一个：'
+  $map.Keys | Sort-Object | ForEach-Object { Write-Host ('  -Agent ' + $_) }
+  exit 1
+}
+
+$cfg = $map[$Agent]
+$skillDir = Join-Path $Base $cfg.Skill
+New-Item -ItemType Directory -Path $skillDir -Force | Out-Null
+Get-ChildItem -Path $src -File | Where-Object { $_.Extension -eq '.md' } | ForEach-Object {
+  Copy-Item -Path $_.FullName -Destination (Join-Path $skillDir $_.Name) -Force
+}
+
+$block = [System.IO.File]::ReadAllText((Join-Path $src 'RULES.md'), [System.Text.Encoding]::UTF8).TrimEnd()
+$block = $block.Replace('{{SKILLDIR}}', $cfg.Dir)
+
+$ruleFile = Join-Path $Base $cfg.Rule
+$ruleDir = Split-Path -Parent $ruleFile
+if (-not (Test-Path $ruleDir)) { New-Item -ItemType Directory -Path $ruleDir -Force | Out-Null }
+$content = ''
+if (Test-Path $ruleFile) { $content = [System.IO.File]::ReadAllText($ruleFile) }
 $begin = '<!-- YG-HANDBOOK:BEGIN -->'
-$end   = '<!-- YG-HANDBOOK:END -->'
-
-# ---------- 1. 装 skill 包 ----------
-$installed = @()
-foreach ($h in @('.claude', '.agents', '.codex')) {
-  $root = Join-Path $Base $h
-  if (-not (Test-Path $root)) { continue }
-  $skillsDir = Join-Path $root 'skills'
-  if (-not (Test-Path $skillsDir)) { New-Item -ItemType Directory -Path $skillsDir | Out-Null }
-  $target = Join-Path $skillsDir 'yg-handbook'
-  if (-not (Test-Path $target)) { New-Item -ItemType Directory -Path $target | Out-Null }
-  Get-ChildItem -Path $src -File | Where-Object { $_.Name -like '*.md' -or $_.Name -eq '.gitattributes' } | ForEach-Object {
-    Copy-Item -Path $_.FullName -Destination (Join-Path $target $_.Name) -Force
-  }
-  $installed += $target
+$end = '<!-- YG-HANDBOOK:END -->'
+$nl = [Environment]::NewLine
+$i = $content.IndexOf($begin)
+$j = $content.IndexOf($end)
+if ($i -ge 0 -and $j -gt $i) {
+  $content = $content.Substring(0, $i) + $block + $content.Substring($j + $end.Length)
+} else {
+  $content = $content.TrimEnd() + $nl + $nl + $block + $nl
 }
+$enc = New-Object System.Text.UTF8Encoding($false)
+[System.IO.File]::WriteAllText($ruleFile, $content, $enc)
 
-# ---------- 2. 写全局规则块 ----------
-$ruleFiles = @(
-  (Join-Path $Base '.claude\CLAUDE.md'),
-  (Join-Path $Base '.codex\AGENTS.md'),
-  (Join-Path $Base '.gemini\GEMINI.md'),
-  (Join-Path $Base '.agents\AGENTS.md')
-)
-$written = @()
-foreach ($f in $ruleFiles) {
-  $dir = Split-Path -Parent $f
-  if (-not (Test-Path $dir)) { continue }
-  $content = ''
-  if (Test-Path $f) { $content = [System.IO.File]::ReadAllText($f) }
-  $i = $content.IndexOf($begin)
-  $j = $content.IndexOf($end)
-  if ($i -ge 0 -and $j -gt $i) {
-    $content = $content.Substring(0, $i) + $block + $content.Substring($j + $end.Length)
-  } else {
-    $content = $content.TrimEnd() + "`r`n`r`n" + $block + "`r`n"
-  }
-  $enc = New-Object System.Text.UTF8Encoding($false)
-  [System.IO.File]::WriteAllText($f, $content, $enc)
-  $written += $f
-}
-
-# ---------- 3. 汇报 ----------
 Write-Host ''
-Write-Host '已装 skill 包：'
-if ($installed.Count -eq 0) { Write-Host '  (没找到 .claude / .agents / .codex 目录，跳过)' }
-$installed | ForEach-Object { Write-Host "  $_" }
-Write-Host '已写全局规则：'
-if ($written.Count -eq 0) { Write-Host '  (没找到可写的全局配置文件，跳过)' }
-$written | ForEach-Object { Write-Host "  $_" }
+Write-Host ('agent : ' + $Agent)
+Write-Host ('skill : ' + $skillDir)
+Write-Host ('rules : ' + $ruleFile)
 Write-Host ''
-Write-Host '重启对应 agent 后生效。'
-Write-Host 'Cursor 的 User Rules 存在数据库里，需要手动把 RULES.md 的内容粘进 Settings > Rules。'
+Write-Host '只动了这一个 agent，其他 agent 的目录没碰。重启它后生效。'

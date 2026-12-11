@@ -1,42 +1,44 @@
 #!/usr/bin/env bash
-# 安装 YG 交接手册：skill 包 + 全局规则块
+# 安装 YG 交接手册：只装当前这一个 agent
+# 用法：bash install.sh minimax
 set -e
-SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SRC="$(cd "$(dirname "$0")" && pwd)"
 BASE="$HOME"
-BEGIN='<!-- YG-HANDBOOK:BEGIN -->'
-END='<!-- YG-HANDBOOK:END -->'
+AGENT="$1"
 
-for h in .claude .agents .codex; do
-  [ -d "$BASE/$h" ] || continue
-  T="$BASE/$h/skills/yg-handbook"
-  mkdir -p "$T"
-  cp "$SRC"/*.md "$T"/ 2>/dev/null || true
-  [ -f "$SRC/.gitattributes" ] && cp "$SRC/.gitattributes" "$T"/
-  echo "已装 skill: $T"
-done
+case "$AGENT" in
+  claude)  SKILL='.claude/skills/yg-handbook';  RULE='.claude/CLAUDE.md';  DIRP='~/.claude/skills/yg-handbook' ;;
+  codex)   SKILL='.codex/skills/yg-handbook';   RULE='.codex/AGENTS.md';   DIRP='~/.codex/skills/yg-handbook' ;;
+  minimax) SKILL='.minimax/skills/yg-handbook'; RULE='.minimax/AGENTS.md'; DIRP='~/.minimax/skills/yg-handbook' ;;
+  agents)  SKILL='.agents/skills/yg-handbook';  RULE='.agents/AGENTS.md';  DIRP='~/.agents/skills/yg-handbook' ;;
+  gemini)  SKILL='.gemini/skills/yg-handbook';  RULE='.gemini/GEMINI.md';  DIRP='~/.gemini/skills/yg-handbook' ;;
+  *)
+    echo '用法: bash install.sh <claude|codex|minimax|agents|gemini>'
+    exit 1 ;;
+esac
 
-for f in "$BASE/.claude/CLAUDE.md" "$BASE/.codex/AGENTS.md" "$BASE/.gemini/GEMINI.md" "$BASE/.agents/AGENTS.md"; do
-  d="$(dirname "$f")"
-  [ -d "$d" ] || continue
-  if [ -f "$f" ] && grep -qF "$BEGIN" "$f"; then
-    python3 - "$f" "$SRC/RULES.md" <<'PY'
+T="$BASE/$SKILL"
+mkdir -p "$T"
+cp "$SRC"/*.md "$T"/
+
+F="$BASE/$RULE"
+mkdir -p "$(dirname "$F")"
+[ -f "$F" ] || : > "$F"
+python3 - "$F" "$SRC/RULES.md" "$DIRP" <<'PY'
 import sys
-f, b = sys.argv[1], sys.argv[2]
+f, rules, d = sys.argv[1], sys.argv[2], sys.argv[3]
 s = open(f, encoding='utf-8').read()
-blk = open(b, encoding='utf-8').read().rstrip('
-')
-i, j = s.find('<!-- YG-HANDBOOK:BEGIN -->'), s.find('<!-- YG-HANDBOOK:END -->')
-s = s[:i] + blk + s[j+len('<!-- YG-HANDBOOK:END -->'):]
-open(f, 'w', encoding='utf-8', newline='
-').write(s)
+blk = open(rules, encoding='utf-8').read().rstrip().replace('{{SKILLDIR}}', d)
+B, E = '<!-- YG-HANDBOOK:BEGIN -->', '<!-- YG-HANDBOOK:END -->'
+i, j = s.find(B), s.find(E)
+if i >= 0 and j > i:
+    s = s[:i] + blk + s[j+len(E):]
+else:
+    s = s.rstrip() + '\n\n' + blk + '\n'
+open(f, 'w', encoding='utf-8', newline='\n').write(s)
 PY
-  else
-    printf '
-%s
-' "$(cat "$SRC/RULES.md")" >> "$f"
-  fi
-  echo "已写规则: $f"
-done
 
-echo ''
-echo '重启对应的 agent 后生效。Cursor 的 User Rules 存在数据库里，需要手动粘 RULES.md 的内容。'
+echo 'agent : ' "$AGENT"
+echo 'skill : ' "$T"
+echo 'rules : ' "$F"
+echo '只动了这一个 agent，重启它后生效。'

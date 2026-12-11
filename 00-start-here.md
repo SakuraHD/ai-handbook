@@ -18,9 +18,19 @@
 按 00-start-here.md 写的顺序把 01 到 04 读完再动手。
 ```
 
-如果这台机器上已经有 `ai-handbook` 目录（比如 `D:\AI\deepseek工作站\成绩查询\ai-handbook`），就直接读那一份，不用再 clone。
+如果这台机器上已经有 `ai-handbook` 目录（比如 `D:\AI\deepseek工作站\成绩查询\ai-handbook`），就直接读那一份，不用再 clone。仓库是公开的，不需要任何凭据。
 
-仓库是私有的。机器上没有 GitHub 凭据、clone 不下来时，让用户给一次权限或者自己拉一份放本地。
+## 想让它以后自动就读，不再靠你贴这句话
+
+在仓库目录里跑一次安装，**只装进你这一家 agent**，不会去改别人家的目录：
+
+```
+powershell -ExecutionPolicy Bypass -File install.ps1 -Agent minimax    # Windows
+bash install.sh minimax                                                # Mac
+```
+
+`-Agent` 填你自己的名字：`claude` / `codex` / `minimax` / `agents` / `gemini`。
+它做两件事：把手册装到你自己的 skills 目录，再往你自己的全局配置文件里写一段指路块（带标记，重跑只覆盖这一段，不会越写越多）。
 
 ## 按这个顺序读
 
